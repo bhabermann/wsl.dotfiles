@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Exposes the Windows OpenSSH agent pipe (used by 1Password and Windows OpenSSH)
+# as a Unix socket. Safe to call from every shell start: it returns immediately
+# when the bridge is already running. Prints the socket path.
+# Usage: eval "$(dotfiles-ssh-agent-bridge --export)"
+set -euo pipefail
+pipe="${DOTFILES_SSH_AGENT_PIPE:-//./pipe/openssh-ssh-agent}"
+runtime="${XDG_RUNTIME_DIR:-/tmp/dotfiles-$UID}"
+sock="$runtime/ssh-agent.sock"
+pidfile="$runtime/ssh-agent-bridge.pid"
+relay="$(command -v npiperelay.exe || true)"
+
+running() {
+  [[ -S "$sock" && -r "$pidfile" ]] || return 1
+  local pid; pid="$(<"$pidfile")"
+  [[ "$pid" =~ ^[0-9]+$ ]] && [[ "$(cat "/proc/$pid/comm" 2>/dev/null)" == socat ]]
+}
+
+if ! running; then
+  [[ -n "$relay" ]] || { echo "dotfiles-ssh-agent-bridge: npiperelay.exe not linked; run sudo dotfiles-winbin" >&2; exit 1; }
+  command -v socat >/dev/null || { echo "dotfiles-ssh-agent-bridge: socat missing" >&2; exit 1; }
+  mkdir -p -m 0700 "$runtime"
+  rm -f "$sock"
+  setsid socat "UNIX-LISTEN:$sock,fork,umask=077" "EXEC:'$relay' -ei -s $pipe,nofork" </dev/null >/dev/null 2>&1 &
+  echo $! > "$pidfile"
+  for _ in $(seq 1 50); do [[ -S "$sock" ]] && break; sleep 0.02; done
+fi
+
+if [[ "${1:-}" == --export ]]; then printf 'export SSH_AUTH_SOCK=%q\n' "$sock"; else printf '%s\n' "$sock"; fi

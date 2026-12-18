@@ -1,22 +1,23 @@
 # Contributing
 
-Keep identities, secrets, machine paths, and generated installation state out of Git.
-Prefer Debian packages for Linux CLIs, upstream APT repositories for Docker/mise,
-and per-user Windows installers or checksum-verified portable releases.
+Keep identities, secrets, company specifics, machine paths and generated state
+out of Git. Company or machine setup belongs in an install-time hook directory.
 
-Run the checks appropriate to your changes:
+- OS packages: `image/packages.txt` (Debian first; upstream apt repos only with a
+  fingerprint-checked key in `image/Dockerfile`).
+- Runtimes and versioned CLIs: mise, not apt.
+- Windows downloads: pinned in `windows/assets.lock.json` with SHA256.
+
+Run the checks for your change:
 
 ```bash
-bash scripts/test-linux.sh
-bash scripts/test-docker.sh
+mise run test:linux
+mise run image:build && mise run test:image
 ```
 
 ```powershell
-.\scripts\test-windows.ps1 -FontTest
-.\scripts\test-wsl.ps1
+pwsh tests\wsl.ps1 -Image dist\wsl-dotfiles-<version>-amd64.tar.gz
 ```
 
-Do not run normal Windows setup against a contributor's daily-use environment
-as a test. Keep test distros uniquely named and verify their registration/disk
-paths before cleanup. Preserve UTF-8 text, LF in Linux scripts, and executable
-Git modes for Linux entrypoints. Asset updates must include checksums.
+Never test against a daily-use distro. Keep LF in Linux files and executable Git
+modes on Linux entrypoints (`git update-index --chmod=+x`).

@@ -1,9 +1,13 @@
 {
-  "rootfs": {
-    "distribution": "Debian 13 trixie-slim",
-    "architecture": "amd64",
-    "url": "https://raw.githubusercontent.com/debuerreotype/docker-debian-artifacts/cee78df586385250331cacba8fd1140133c054e5/trixie/slim/oci/blobs/rootfs.tar.gz",
-    "sha256": "f2be67225471500c788ce88c597eb5ea8336e912ad1ca4815650e0281afe2034"
+  "image": {
+    "description": "wsl.dotfiles rootfs built by image/build.sh and published as a GitHub release asset. Empty until the first release; pass -Image meanwhile.",
+    "url": "",
+    "sha256": ""
+  },
+  "npiperelay": {
+    "version": "1.12.3",
+    "url": "https://github.com/albertony/npiperelay/releases/download/v1.12.3/npiperelay_windows_amd64.exe",
+    "sha256": "a34d49128465f59fa99491ac2aca9d9fb7c7ae5ecac95004b32dba3a3c289b88"
   },
   "font": {
     "version": "3.5.1",

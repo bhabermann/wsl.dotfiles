@@ -1,0 +1,15 @@
+# Windows programs exposed in /usr/local/bin while appendWindowsPath=false.
+# Format: name = candidate | candidate ...  (first existing candidate wins)
+# %VAR% expands from the Windows environment recorded at provisioning
+# (/etc/dotfiles/windows.env). Add machine entries in /etc/dotfiles/winbin.d/*.list
+# and run `sudo dotfiles-winbin` to refresh the links.
+explorer.exe = %SystemRoot%\explorer.exe
+clip.exe = %SystemRoot%\System32\clip.exe
+cmd.exe = %SystemRoot%\System32\cmd.exe
+wsl.exe = %SystemRoot%\System32\wsl.exe
+powershell.exe = %SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe
+pwsh.exe = %LOCALAPPDATA%\Microsoft\WindowsApps\pwsh.exe | %ProgramFiles%\PowerShell\7\pwsh.exe
+code = %LOCALAPPDATA%\Programs\Microsoft VS Code\bin\code | %ProgramFiles%\Microsoft VS Code\bin\code
+op = %LOCALAPPDATA%\Microsoft\WinGet\Links\op.exe | %LOCALAPPDATA%\Microsoft\WinGet\Packages\AgileBits.1Password.CLI_Microsoft.Winget.Source_8wekyb3d8bbwe\op.exe | %ProgramFiles%\1Password CLI\op.exe
+op-ssh-sign-wsl.exe = %LOCALAPPDATA%\Microsoft\WindowsApps\op-ssh-sign-wsl.exe | %LOCALAPPDATA%\1Password\app\8\op-ssh-sign-wsl.exe
+npiperelay.exe = %LOCALAPPDATA%\wsl.dotfiles\bin\npiperelay.exe

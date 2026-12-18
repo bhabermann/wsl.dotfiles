@@ -1,25 +1,28 @@
-# Single-account implementation
+# v2 specification
 
-- Windows 11 x64; Windows PowerShell 5.1 or PowerShell 7; install WSL 2 with elevation when needed.
-- Pinned Debian 13 slim rootfs imported directly, without a Docker prerequisite.
-- One normal Linux user and one Git identity. Passworded sudo remains after bootstrap.
-- No work/personal state, corporate CA import, Ubuntu PPA, or Docker Desktop path.
-- Minimal apt dependency sets, no recommended packages, and package/index cleanup.
-- Systemd owns Docker/containerd lifecycle; distro startup is on demand.
-- Windows per-user fonts, Terminal fragment, optional applications, and cached profile.
-- Fast mise shims by default, explicit full activation available per platform.
-- Registered distro location and saved ownership must agree on reruns.
-- No global WSL shutdown, sign-in tasks, or changes to unrelated distros.
-- Dry-run exits before downloads, writes, root provisioning, or app installation.
-- Gather Windows and Linux choices and Git identity before provisioning; resume a saved plan once after a prerequisite restart.
-- Completed Windows setup saves its choices only after verification; interrupted
-  creation has an ownership record so provisioning can be resumed.
-- Bash/zsh source blocks preserve user content; Windows JSONC editing preserves
-  comments and unrelated settings. Modified user files receive adjacent backups.
-- Optional app failures are reported; failed core preparation stops completion.
-- Root/system setup uses temporary sudo permission with EXIT/INT/TERM cleanup.
-- Tests isolate filesystem/registry writes and validate exact disposable-distro
-  registration paths before destructive cleanup.
-
-Public entrypoints are documented in README.md. This branch deliberately retires
---profile and replaces Ubuntu-only behavior instead of supporting multiple bases.
+- Windows 11 x64, WSL 2, PowerShell 7 (5.1 entry point relaunches in 7).
+- The OS layer is an image built from `image/Dockerfile` on a digest-pinned
+  `debian:13-slim`, exported with BuildKit's tar output. Imported, never run as a
+  container in daily use. Third-party apt keys are fingerprint-checked at build.
+- apt owns the OS, libraries, daemons and base CLIs; mise owns runtimes and
+  versioned CLIs. No apt changes after import except by the user.
+- The image is company-neutral. Corporate CAs enter only as a BuildKit secret at
+  build time and as `-CaCertificate` / hooks at install time.
+- `wsl.conf`: systemd, `appendWindowsPath=false` with explicit Windows program
+  links, `generateHosts=false` (distro-owned `/etc/hosts` with a managed base
+  block), metadata automount, interop on.
+- One normal Linux user (UID 1000, zsh, groups sudo and docker). The password
+  stays locked until the owner sets it; sudo always requires it.
+- Root provisioning reads `KEY=VALUE` on stdin, accepts no secrets, is idempotent
+  and refuses to adopt a second user.
+- Per-user setup writes only under `$HOME`, preserves user rc content outside its
+  managed block, and keeps choices in `~/.config/dotfiles`.
+- Git identities are folder-scoped (`includeIf gitdir`), with
+  `user.useConfigOnly=true`.
+- Windows state lives in `%LOCALAPPDATA%\wsl.dotfiles`; ownership records must
+  match the registered distro location before reruns touch it.
+- No global WSL shutdown, no changes to other distros, no sign-in tasks, no
+  Windows PATH changes.
+- Dry-run exits before any download or write.
+- Tests: fixtures without Docker/WSL, image checks in a container, and a
+  disposable distro whose registration path is verified before cleanup.

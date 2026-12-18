@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Links selected Windows programs into /usr/local/bin (appendWindowsPath=false).
+# Usage: sudo dotfiles-winbin [--list]
+set -euo pipefail
+env_file=/etc/dotfiles/windows.env
+state=/var/lib/dotfiles/winbin.managed
+target_dir=/usr/local/bin
+lists=(/etc/dotfiles/winbin.list)
+for extra in /etc/dotfiles/winbin.d/*.list; do [[ -e "$extra" ]] && lists+=("$extra"); done
+
+declare -A winenv=()
+if [[ -r "$env_file" ]]; then
+  while IFS='=' read -r key value; do
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    winenv["${key^^}"]="$value"
+  done < "$env_file"
+fi
+
+expand() {
+  local text="$1" name value
+  while [[ "$text" =~ %([A-Za-z_][A-Za-z0-9_]*)% ]]; do
+    name="${BASH_REMATCH[1]}"
+    value="${winenv[${name^^}]:-}"
+    [[ -n "$value" ]] || return 1
+    # Quoted replacement keeps Windows backslashes literal.
+    text="${text//"%$name%"/"$value"}"
+  done
+  printf '%s' "$text"
+}
+
+resolve() {
+  local candidates="$1" candidate windows linux
+  IFS='|' read -ra parts <<< "$candidates"
+  for candidate in "${parts[@]}"; do
+    candidate="$(sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' <<< "$candidate")"
+    windows="$(expand "$candidate")" || continue
+    linux="$(wslpath -u "$windows" 2>/dev/null)" || continue
+    if [[ -e "$linux" ]]; then printf '%s' "$linux"; return 0; fi
+  done
+  return 1
+}
+
+if [[ "${1:-}" == --list ]]; then
+  for list in "${lists[@]}"; do
+    while IFS= read -r line; do
+      [[ "$line" =~ ^[[:space:]]*([^#=[:space:]]+)[[:space:]]*=[[:space:]]*(.+)$ ]] || continue
+      name="${BASH_REMATCH[1]}"
+      if path="$(resolve "${BASH_REMATCH[2]}")"; then printf '%-20s %s\n' "$name" "$path"
+      else printf '%-20s (not found)\n' "$name"; fi
+    done < "$list"
+  done
+  exit 0
+fi
+
+[[ "$EUID" == 0 ]] || { echo "Run with sudo." >&2; exit 1; }
+mkdir -p "$(dirname "$state")"
+declare -A wanted=()
+for list in "${lists[@]}"; do
+  while IFS= read -r line; do
+    [[ "$line" =~ ^[[:space:]]*([^#=[:space:]]+)[[:space:]]*=[[:space:]]*(.+)$ ]] || continue
+    name="${BASH_REMATCH[1]}"
+    candidates="${BASH_REMATCH[2]}"
+    [[ "$name" =~ ^[A-Za-z0-9._+-]+$ ]] || { echo "Skipping invalid name: $name" >&2; continue; }
+    if path="$(resolve "$candidates")"; then wanted["$name"]="$path"; fi
+  done < "$list"
+done
+
+# Remove links this tool created earlier that are no longer wanted.
+if [[ -f "$state" ]]; then
+  while IFS= read -r name; do
+    [[ -n "$name" && -z "${wanted[$name]:-}" && -L "$target_dir/$name" ]] && rm -f "$target_dir/$name"
+  done < "$state"
+fi
+: > "$state.tmp"
+for name in "${!wanted[@]}"; do
+  link="$target_dir/$name"
+  if [[ -e "$link" && ! -L "$link" ]]; then
+    echo "Not replacing regular file $link" >&2; continue
+  fi
+  ln -sfn "${wanted[$name]}" "$link"
+  printf '%s\n' "$name" >> "$state.tmp"
+done
+sort -o "$state" "$state.tmp"; rm -f "$state.tmp"
+echo "Linked ${#wanted[@]} Windows programs into $target_dir"

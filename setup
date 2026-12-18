@@ -5,62 +5,60 @@ export DOTFILES_ROOT
 source "$DOTFILES_ROOT/lib/common.sh"
 source "$DOTFILES_ROOT/lib/tools.sh"
 COMMAND=install NON_INTERACTIVE=0 DRY_RUN=0 RECONFIGURE=0 NO_DOCTOR=0
-GIT_NAME="" GIT_EMAIL="" TOOLS_PRESET="" DEFAULT_SHELL=zsh DOCKER_STRATEGY=wsl-engine
-WITH_ITEMS=() WITHOUT_ITEMS=()
-DOCKER_FLAG=0 DEFAULT_SHELL_FLAG=0
+GIT_NAME="" GIT_EMAIL=""
+WITH_ITEMS=() WITHOUT_ITEMS=() IDENTITIES=()
 usage() {
   cat <<'EOF'
-Usage: ./setup [install|verify|doctor|update|uninstall|help] [OPTIONS]
-  --non-interactive          Reuse saved choices; no prompts
-  --git-name NAME            One local Git identity
-  --git-email EMAIL
-  --tools minimal|recommended|all
-  --with TOOL               Add an individual tool (repeatable)
-  --without TOOL            Remove an individual tool (repeatable)
-  --docker wsl-engine|none   WSL Engine is the default
-  --default-shell zsh|bash|unchanged
-  --reconfigure             Ask again using saved choices
-  --dry-run                 No writes, downloads, or sudo
-  --no-doctor               Skip final diagnostics
+Usage: ./setup [install|update|verify|doctor|uninstall|help] [OPTIONS]
+Per-user layer of a wsl.dotfiles distro. The OS layer (packages, Docker, wsl.conf)
+comes from the image; this needs no sudo.
 
-Core: zsh, Starship, zoxide, fzf, suggestions and highlighting.
-Optional: ripgrep fd bat eza jq yq gh tmux tree direnv atuin mise
-          node dotnet python go uv java
-Runtimes are never included in the default or recommended preset.
+  --non-interactive         Reuse saved choices; no prompts
+  --git-name NAME           Default Git identity (optional with --identity)
+  --git-email EMAIL
+  --identity 'label|dir[,dir]|name|email[|github-user[|ssh-signing-key]]'
+                            Folder-scoped Git identity (repeatable). Repos under
+                            dir use it; github-user selects the gh account.
+  --with RUNTIME            Add a mise runtime: node dotnet python java go uv
+  --without RUNTIME         Remove a runtime from the saved selection
+  --reconfigure             Ask again using saved choices
+  --dry-run                 Show the plan; no writes
+  --no-doctor               Skip final verification
+  --*-base64 VALUE          Base64 forms of --git-name, --git-email, --identity
+
 Example:
-  ./setup install --with node --with python
+  ./setup install --with node --identity 'work|~/src/work/|Me|me@corp.example|me-corp'
 EOF
 }
 value() { [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || die "$1 requires a value"; }
+decode() { printf '%s' "$1" | base64 --decode 2>/dev/null || die "Invalid base64 value"; }
 while (( $# )); do
   case "$1" in
-    install|verify|doctor|update|uninstall|help) COMMAND="$1"; shift ;;
+    install|update|verify|doctor|uninstall|help) COMMAND="$1"; shift ;;
     --non-interactive) NON_INTERACTIVE=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --reconfigure) RECONFIGURE=1; shift ;;
     --no-doctor) NO_DOCTOR=1; shift ;;
-    --profile) die "--profile has been retired. This branch uses one account and one Git identity." ;;
-    --git-name|--git-email|--tools|--with|--without|--docker|--default-shell)
+    --profile|--docker|--tools|--default-shell)
+      die "$1 was removed in v2: base tools and Docker are part of the image." ;;
+    --git-name|--git-email|--identity|--with|--without|--git-name-base64|--git-email-base64|--identity-base64)
       value "$@"
       case "$1" in
         --git-name) GIT_NAME="$2" ;;
         --git-email) GIT_EMAIL="$2" ;;
-        --tools) TOOLS_PRESET="$2" ;;
+        --identity) IDENTITIES+=("$2") ;;
+        --git-name-base64) GIT_NAME="$(decode "$2")" ;;
+        --git-email-base64) GIT_EMAIL="$(decode "$2")" ;;
+        --identity-base64) IDENTITIES+=("$(decode "$2")") ;;
         --with) WITH_ITEMS+=("$2") ;;
         --without) WITHOUT_ITEMS+=("$2") ;;
-        --docker) DOCKER_STRATEGY="$2"; DOCKER_FLAG=1 ;;
-        --default-shell) DEFAULT_SHELL="$2"; DEFAULT_SHELL_FLAG=1 ;;
       esac
       shift 2 ;;
     --help|-h) COMMAND=help; shift ;;
     *) die "Unknown option: $1" ;;
   esac
 done
-if [[ "$DOCKER_FLAG" == 0 && -f "$DOTFILES_CONFIG_DIR/docker" ]]; then DOCKER_STRATEGY="$(<"$DOTFILES_CONFIG_DIR/docker")"; fi
-if [[ "$DEFAULT_SHELL_FLAG" == 0 && -f "$DOTFILES_CONFIG_DIR/default-shell" ]]; then DEFAULT_SHELL="$(<"$DOTFILES_CONFIG_DIR/default-shell")"; fi
 export NON_INTERACTIVE DRY_RUN RECONFIGURE NO_DOCTOR GIT_NAME GIT_EMAIL
-case "$DEFAULT_SHELL" in zsh|bash|unchanged) ;; *) die "Invalid default shell: $DEFAULT_SHELL";; esac
-case "$DOCKER_STRATEGY" in wsl-engine|none) ;; *) die "Use --docker wsl-engine or none";; esac
 case "$COMMAND" in
   help) usage ;;
   install|update)

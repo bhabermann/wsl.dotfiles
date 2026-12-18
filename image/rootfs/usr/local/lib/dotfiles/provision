@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Root provisioning after `wsl --import`. Idempotent; safe to rerun.
+# Reads KEY=VALUE lines on stdin (no secrets are accepted):
+#   user=NAME              Linux user to create (required)
+#   hostname=NAME          distro hostname (default: user's choice of distro name)
+#   win.USERPROFILE=C:\... Windows environment values used by dotfiles-winbin
+#   ca=/path/file.crt      extra CA certificate to trust (repeatable)
+set -euo pipefail
+[[ "$EUID" == 0 ]] || { echo "provision must run as root" >&2; exit 2; }
+
+user="" hostname="" cas=() win_lines=()
+while IFS= read -r line || [[ -n "$line" ]]; do
+  line="${line%$'\r'}"
+  [[ -z "$line" || "$line" == \#* ]] && continue
+  key="${line%%=*}" value="${line#*=}"
+  case "$key" in
+    user) user="$value" ;;
+    hostname) hostname="$value" ;;
+    ca) cas+=("$value") ;;
+    win.*)
+      name="${key#win.}"
+      [[ "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ && "$value" != *$'\n'* ]] || { echo "Invalid key $key" >&2; exit 2; }
+      win_lines+=("$name=$value") ;;
+    *) echo "Unknown provisioning key: $key" >&2; exit 2 ;;
+  esac
+done
+
+[[ "$user" =~ ^[a-z_][a-z0-9_-]{0,30}$ && "$user" != root ]] || { echo "Choose a normal Linux user name" >&2; exit 2; }
+hostname="${hostname:-$(hostname)}"
+[[ "$hostname" =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] || { echo "Invalid hostname: $hostname" >&2; exit 2; }
+
+owner=/etc/dotfiles/owner
+if [[ -s "$owner" && "$(<"$owner")" != "$user" ]]; then
+  echo "This distro is provisioned for $(<"$owner"); refusing to adopt another user." >&2; exit 1
+fi
+if id "$user" >/dev/null 2>&1 && (( $(id -u "$user") < 1000 )); then
+  echo "$user is a system account" >&2; exit 2
+fi
+
+# Unique identity for this distro (the image ships an empty machine-id).
+if [[ ! -s /etc/machine-id ]]; then
+  rm -f /etc/machine-id; systemd-machine-id-setup >/dev/null
+fi
+
+# Windows environment for dotfiles-winbin.
+if (( ${#win_lines[@]} )); then
+  printf '%s\n' "${win_lines[@]}" > /etc/dotfiles/windows.env
+  chmod 0644 /etc/dotfiles/windows.env
+fi
+
+# Extra CA certificates (corporate TLS inspection and similar).
+if (( ${#cas[@]} )); then
+  install -d -m 0755 /usr/local/share/ca-certificates/dotfiles
+  for ca in "${cas[@]}"; do
+    [[ -r "$ca" ]] || { echo "CA file not readable: $ca" >&2; exit 2; }
+    openssl x509 -in "$ca" -noout 2>/dev/null || grep -q 'BEGIN CERTIFICATE' "$ca" || { echo "Not a PEM certificate: $ca" >&2; exit 2; }
+    base="$(basename "$ca")"; base="${base%.*}"
+    install -m 0644 "$ca" "/usr/local/share/ca-certificates/dotfiles/$base.crt"
+  done
+  update-ca-certificates >/dev/null
+fi
+
+# Account. Password stays locked until the owner sets it interactively.
+if ! id "$user" >/dev/null 2>&1; then
+  uid_args=()
+  getent passwd 1000 >/dev/null || uid_args=(--uid 1000)
+  useradd --create-home --shell /usr/bin/zsh "${uid_args[@]}" "$user"
+fi
+usermod -aG sudo,docker "$user"
+printf '%s\n' "$user" > "$owner"
+
+# wsl.conf: default user and hostname (rest of the file comes from the image).
+conf=/etc/wsl.conf
+sed -i -e '/^\[user\]/,/^\[/{/^default[[:space:]]*=/d}' -e '/^\[user\][[:space:]]*$/d' "$conf"
+sed -i -e '/^hostname[[:space:]]*=/d' "$conf"
+sed -i -e "/^\[network\]/a hostname = $hostname" "$conf"
+printf '\n[user]\ndefault = %s\n' "$user" >> "$conf"
+
+# /etc/hosts is distro-owned (generateHosts=false). Keep any managed blocks.
+hosts=/etc/hosts
+begin='# >>> dotfiles base >>>' end='# <<< dotfiles base <<<'
+tmp="$(mktemp)"
+if [[ -f "$hosts" ]]; then
+  awk -v b="$begin" -v e="$end" '$0==b{skip=1;next} $0==e{skip=0;next} !skip' "$hosts" > "$tmp"
+fi
+{
+  printf '%s\n' "$begin"
+  printf '127.0.0.1\tlocalhost\n127.0.1.1\t%s\n' "$hostname"
+  printf '::1\tlocalhost ip6-localhost ip6-loopback\nff02::1\tip6-allnodes\nff02::2\tip6-allrouters\n'
+  printf '%s\n' "$end"
+  cat "$tmp"
+} > "$hosts"
+rm -f "$tmp"; chmod 0644 "$hosts"
+
+/usr/local/bin/dotfiles-winbin >/dev/null || echo "warning: dotfiles-winbin failed; rerun sudo dotfiles-winbin" >&2
+
+echo "Provisioned $user on $hostname"

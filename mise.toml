@@ -1,0 +1,16 @@
+# Repository tasks (run inside WSL with Docker): mise run <task>
+[tasks."image:build"]
+description = "Build the rootfs tarball into dist/ (pass --ca-file FILE for TLS-inspecting networks)"
+run = "bash image/build.sh"
+
+[tasks."test:linux"]
+description = "Setup and helper-script fixtures (no Docker, no WSL)"
+run = "bash tests/linux.sh"
+
+[tasks."test:image"]
+description = "Check the newest dist/ tarball in a throwaway container"
+run = "bash tests/image.sh"
+
+[tasks.test]
+description = "All tests that do not need Windows"
+depends = ["test:linux", "test:image"]

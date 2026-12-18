@@ -41,6 +41,13 @@ path_prepend "$HOME/.local/share/mise/shims"
 path_append "/usr/local/bin"
 export PATH
 
+# Windows SSH agent (1Password or Windows OpenSSH) through npiperelay. Disable
+# with DOTFILES_SSH_AGENT_BRIDGE=0 in local.env.
+if [[ "${DOTFILES_SSH_AGENT_BRIDGE:-1}" == 1 && -x /usr/local/bin/dotfiles-ssh-agent-bridge ]] \
+  && [[ -z "${SSH_AUTH_SOCK:-}" || ! -S "${SSH_AUTH_SOCK:-}" ]]; then
+  eval "$(/usr/local/bin/dotfiles-ssh-agent-bridge --export 2>/dev/null)" || true
+fi
+
 [[ -x /usr/bin/fdfind ]] && alias fd="fdfind"
 [[ -x /usr/bin/batcat ]] && alias bat="batcat"
 alias ll="ls -la"

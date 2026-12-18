@@ -1,0 +1,87 @@
+# apt packages baked into the image. Installed with --no-install-recommends.
+# Runtimes (node, dotnet, python, java, go...) and versioned CLIs (kubectl, helm...)
+# belong to mise, not here.
+
+# --- System and WSL integration
+systemd
+systemd-sysv
+dbus
+dbus-user-session
+libpam-systemd
+sudo
+passwd
+locales
+tzdata
+ca-certificates
+kmod
+iproute2
+iptables
+iputils-ping
+bind9-dnsutils
+netcat-openbsd
+procps
+psmisc
+lsof
+less
+file
+
+# --- Shell and terminal
+zsh
+zsh-autosuggestions
+zsh-syntax-highlighting
+bash-completion
+starship
+zoxide
+fzf
+direnv
+tmux
+nano
+vim-tiny
+
+# --- Base CLIs
+git
+git-lfs
+openssh-client
+gnupg
+curl
+wget
+rsync
+socat
+jq
+ripgrep
+fd-find
+bat
+eza
+tree
+htop
+unzip
+zip
+xz-utils
+zstd
+bzip2
+pigz
+
+# --- Build toolchain and headers for native modules and mise builds
+build-essential
+pkg-config
+python3
+libssl-dev
+zlib1g-dev
+libffi-dev
+libsqlite3-dev
+libreadline-dev
+libbz2-dev
+liblzma-dev
+
+# --- .NET runtime dependencies
+libicu76
+libgssapi-krb5-2
+
+# --- Third-party repositories (added by the Dockerfile)
+docker-ce
+docker-ce-cli
+containerd.io
+docker-buildx-plugin
+docker-compose-plugin
+gh
+mise
