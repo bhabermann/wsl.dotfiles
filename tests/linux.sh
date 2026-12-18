@@ -8,7 +8,7 @@ trap 'rm -rf "$test_root"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 cd "$test_root"
 
-for file in "$root/setup" "$root"/{lib,install,windows,image,tests}/*.sh \
+for file in "$root/setup" "$root"/bin/* "$root"/{lib,install,windows,image,tests}/*.sh \
   "$root"/image/rootfs/usr/local/bin/* "$root"/image/rootfs/usr/local/lib/dotfiles/*; do
   bash -n "$file" || fail "syntax: $file"
 done
@@ -60,6 +60,20 @@ if git -C "$HOME/elsewhere" commit -q --allow-empty -m t 2>/dev/null; then fail 
 git -C "$HOME/src/oss/repo" worktree add -q "$test_root/wt" 2>/dev/null
 test "$(git -C "$test_root/wt" config user.email)" = person@example.com || fail "worktree identity"
 
+# Credential routing: each identity folder gets its own gh account's token.
+mkdir -p "$test_root/fakegh"
+cat > "$test_root/fakegh/gh" <<'EOF'
+#!/usr/bin/env bash
+# fake: gh auth token --hostname H --user U  ->  tok-U
+if [[ "$1 $2 $3 $5" == "auth token --hostname --user" ]]; then printf 'tok-%s\n' "$6"; exit 0; fi
+exit 1
+EOF
+chmod +x "$test_root/fakegh/gh"
+cred() { (cd "$1" && printf 'protocol=https\nhost=github.com\n\n' | DOTFILES_GH="$test_root/fakegh/gh" GIT_TERMINAL_PROMPT=0 git credential fill 2>/dev/null); }
+cred "$HOME/src/work/repo" | grep -qx 'password=tok-person-work' || fail "work repo did not get the work account token"
+cred "$HOME/src/oss/repo" | grep -qx 'password=tok-person' || fail "personal repo did not get the personal account token"
+cred "$HOME/src/oss/repo" | grep -qx 'username=person' || fail "personal repo username"
+
 # Rerun without options keeps identities and runtimes; one managed block.
 "$root/setup" install --non-interactive > second
 test "$(grep -c '# >>> dotfiles managed >>>' "$HOME/.zshrc")" = 1 || fail "managed block duplicated"
@@ -99,7 +113,14 @@ sed -i -e "s#^target_dir=/usr/local/bin#target_dir=$test_root/links#" -e "s#^sta
   -e 's#^\[\[ "\$EUID" == 0 \]\] ||.*#:#' "$test_root/winbin"
 mkdir -p "$test_root/links"
 PATH="$test_root/bin:$PATH" bash "$test_root/winbin" > /dev/null
-test -L "$test_root/links/app.exe" && test -L "$test_root/links/tool" || fail "winbin did not create links"
+test -x "$test_root/links/app.exe" && test -x "$test_root/links/tool" || fail "winbin did not create wrappers"
+grep -qF 'exec /' "$test_root/links/tool" && grep -qF 'A\ B' "$test_root/links/tool" || fail "wrapper target not quoted"
+chmod +x "$test_root/mnt/c/Users/A B/AppData/Local/Tool/t.exe"
+"$test_root/links/tool" >/dev/null 2>&1 || fail "wrapper did not run its target"
+printf '#!/bin/sh\necho mine\n' > "$test_root/links/app.exe.keep"; cp "$test_root/links/app.exe.keep" "$test_root/links/absent"
+PATH="$test_root/bin:$PATH" bash "$test_root/winbin" > /dev/null 2>&1
+grep -q mine "$test_root/links/absent" || fail "winbin touched an unmanaged file"
+rm -f "$test_root/links/absent" "$test_root/links/app.exe.keep"
 test ! -e "$test_root/links/absent" || fail "winbin linked a missing target"
 sed -i '/^tool = /d' "$test_root/winbin.list"
 PATH="$test_root/bin:$PATH" bash "$test_root/winbin" > /dev/null

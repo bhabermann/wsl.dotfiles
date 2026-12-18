@@ -6,4 +6,4 @@ destination="$HOME/.dotfiles"
 mkdir -p "$destination"
 tar -C "$source_directory" --exclude=.git --exclude=dist --exclude='*.bak.*' -cf - . |
   tar -C "$destination" -xf -
-find "$destination" -type f \( -name '*.sh' -o -name setup \) -exec chmod +x {} +
+find "$destination" -type f \( -name '*.sh' -o -name setup -o -path '*/bin/*' \) -exec chmod +x {} +

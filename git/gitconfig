@@ -7,11 +7,15 @@
   # Refuse to commit with a guessed identity (e.g. outside identity folders).
   useConfigOnly = true
 [credential "https://github.com"]
-  # gh picks the account from credential.username set by the folder identity.
+  # First: the gh token of the account named by credential.username (set by the
+  # folder identity). gh's own helper only knows the active account, so it is
+  # the fallback when no username is set.
   helper =
+  helper = !\"$HOME/.local/bin/git-credential-gh-user\"
   helper = !/usr/bin/gh auth git-credential
 [credential "https://gist.github.com"]
   helper =
+  helper = !\"$HOME/.local/bin/git-credential-gh-user\"
   helper = !/usr/bin/gh auth git-credential
 [core]
   autocrlf = input

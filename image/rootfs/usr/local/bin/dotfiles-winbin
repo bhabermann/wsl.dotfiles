@@ -65,19 +65,28 @@ for list in "${lists[@]}"; do
   done < "$list"
 done
 
-# Remove links this tool created earlier that are no longer wanted.
+# Entries are small exec wrappers, not symlinks: WSL interop cannot launch a
+# Windows App Execution Alias (e.g. WindowsApps\op-ssh-sign-wsl.exe) through a
+# Linux symlink, but it can when the alias path is executed directly.
+marker='# managed by dotfiles-winbin'
+managed() { [[ -L "$1" ]] || { [[ -f "$1" ]] && sed -n 2p "$1" | grep -qxF "$marker"; }; }
+
+# Remove entries this tool created earlier that are no longer wanted.
 if [[ -f "$state" ]]; then
   while IFS= read -r name; do
-    [[ -n "$name" && -z "${wanted[$name]:-}" && -L "$target_dir/$name" ]] && rm -f "$target_dir/$name"
+    [[ -n "$name" && -z "${wanted[$name]:-}" ]] && managed "$target_dir/$name" && rm -f "$target_dir/$name"
   done < "$state"
 fi
 : > "$state.tmp"
 for name in "${!wanted[@]}"; do
-  link="$target_dir/$name"
-  if [[ -e "$link" && ! -L "$link" ]]; then
-    echo "Not replacing regular file $link" >&2; continue
+  entry="$target_dir/$name"
+  if [[ -e "$entry" ]] && ! managed "$entry"; then
+    echo "Not replacing unmanaged file $entry" >&2; continue
   fi
-  ln -sfn "${wanted[$name]}" "$link"
+  tmp="$(mktemp "$target_dir/.winbin.XXXXXX")"
+  printf '#!/bin/bash\n%s\nexec %q "$@"\n' "$marker" "${wanted[$name]}" > "$tmp"
+  chmod 0755 "$tmp"
+  rm -f "$entry"; mv "$tmp" "$entry"
   printf '%s\n' "$name" >> "$state.tmp"
 done
 sort -o "$state" "$state.tmp"; rm -f "$state.tmp"

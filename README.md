@@ -68,9 +68,16 @@ in `~/.config/dotfiles/local.env` to disable it.
 
 **Git.** Each `-Identity` becomes an `includeIf "gitdir:<dir>**"` file with name,
 email, optional SSH signing (1Password's `op-ssh-sign-wsl.exe` when linked) and
-`credential.username`, so `gh auth git-credential` picks the matching gh account.
-`user.useConfigOnly=true` refuses commits that would otherwise use a guessed
-identity. Log in each account once with `gh auth login`.
+`credential.username`. The `git-credential-gh-user` helper then returns the token
+gh holds for that account, active or not (gh's own helper only knows the active
+account, which stays the fallback). `user.useConfigOnly=true` refuses commits
+that would otherwise use a guessed identity. Log in each account once with
+`gh auth login`; `gh auth switch` picks the account for plain `gh` commands.
+
+**1Password SSH keys.** The 1Password agent serves keys from private vaults by
+default. A signing or auth key kept in a shared vault must be listed in
+`%LOCALAPPDATA%\1Password\config\ssh\agent.toml` (`[[ssh-keys]]` with `item`,
+`vault`, `account`).
 
 **Docker.** Docker Engine, Compose and Buildx run in the distro under systemd.
 Use them from WSL shells, VS Code Remote-WSL or Windows tools that open a WSL
